@@ -5,8 +5,8 @@
 ## Рабочий процесс
 
 ```
-parse_articles.py  →  find_duplicates.py  →  find_notion_duplicates.py  →  process_with_deepseek.py  →  collect_tags.py  →  import_to_notion.py  →  create_digest.py
-    парсинг          поиск дубликатов       дубликаты vs Notion              переработка заголовков        теги Notion             импорт           создание дайджеста
+1_parse_articles.py → 1.5_find_duplicates.py → 1.6_find_notion_duplicates.py
+→ 2_new_title_with_deepseek.py → 3_collect_tags.py → 4_import_to_notion.py → 5_create_digest.py
 ```
 
 ---
@@ -17,7 +17,7 @@ parse_articles.py  →  find_duplicates.py  →  find_notion_duplicates.py  → 
 pip install -r requirements.txt
 ```
 
-> Для `find_duplicates.py` дополнительно нужна модель LaBSE (~1.8 GB) — скачивается автоматически при первом запуске и кешируется в `~/.cache/huggingface/hub/`.
+> Для скриптов поиска дубликатов дополнительно нужна модель LaBSE (~1.8 GB) — скачивается автоматически при первом запуске и кешируется в `~/.cache/huggingface/hub/`.
 
 ---
 
@@ -30,15 +30,15 @@ NOTION_API_KEY=secret_xxx...
 DEEPSEEK_API_KEY=sk-xxx...
 ```
 
-Все скрипты читают ключи из этого файла автоматически. Передавать ключи аргументами командной строки больше не нужно.
+Скрипты, которым нужны ключи, читают их из этого файла автоматически. Передавать ключи аргументами командной строки не обязательно.
 
-Для проверки дубликатов и обработки заголовков используется модель DeepSeek `deepseek-flash` (на данный момент — V4.1-Flash-1017). Это имя указывает на актуальную версию Flash и может автоматически переключиться на новую версию.
+Для проверки дубликатов и обработки заголовков используется имя модели DeepSeek `deepseek-flash`. В двух скриптах поиска дубликатов в запросах явно отключён режим thinking.
 
 > `.env` уже добавлен в `.gitignore` — ключи не попадут в репозиторий.
 
 ---
 
-## 1. Парсинг статей — `parse_articles.py`
+## 1. Парсинг статей — `1_parse_articles.py`
 
 Извлекает заголовок, дату публикации, текст и изображения из статей.
 
@@ -59,17 +59,19 @@ DEEPSEEK_API_KEY=sk-xxx...
 - Retry-логика при ошибке 403 (до 3 попыток с нарастающей задержкой)
 - Случайные задержки 0.1–0.5 с между запросами для имитации браузера
 
+> При запуске с непустым списком URL скрипт удаляет предыдущий `parsed_articles.json` и очищает каталог `articles_markdown/`. Сохраните нужные данные перед запуском.
+
 ### Использование
 
 ```bash
 # Один URL
-python3 parse_articles.py "https://habr.com/ru/news/123456/"
+python3 1_parse_articles.py "https://habr.com/ru/news/123456/"
 
 # Несколько URL
-python3 parse_articles.py "https://vc.ru/media/123?from=rss" "https://techcrunch.com/2025/11/09/article/"
+python3 1_parse_articles.py "https://vc.ru/media/123?from=rss" "https://techcrunch.com/2025/11/09/article/"
 
 # Из файла (рекомендуется)
-python3 parse_articles.py --file my_urls.txt
+python3 1_parse_articles.py --file my_urls.txt
 ```
 
 > **Важно:** URL с параметрами (`?`, `&` и т.д.) обязательно заключайте в кавычки.
@@ -120,10 +122,10 @@ https://vc.ru/media/123456
 **`zsh: no matches found`** — заключите URL в кавычки:
 ```bash
 # Неправильно:
-python3 parse_articles.py https://example.com/article?id=123
+python3 1_parse_articles.py https://example.com/article?id=123
 
 # Правильно:
-python3 parse_articles.py "https://example.com/article?id=123"
+python3 1_parse_articles.py "https://example.com/article?id=123"
 ```
 
 ---
@@ -136,7 +138,7 @@ python3 parse_articles.py "https://example.com/article?id=123"
 
 1. **Двойной сигнал LaBSE** — вычисляются два независимых косинусных сходства для каждой пары: по полному тексту и только по заголовкам. Пара становится кандидатом если хотя бы один сигнал превышает порог. Это позволяет находить RU↔EN дубликаты и статьи написанные с разных углов об одном событии.
 2. **DeepSeek Chat (chain-of-thought)** — проверяет кандидатные пары по шагам: определяет субъект и событие каждой статьи, сравнивает. В промпт передаются даты публикации — совпадение дат усиливает сигнал. Пары с очень высоким сходством (≥ 0.85) подтверждаются автоматически без API-запроса.
-3. **Транзитивная группировка** — если A=B и B=C, все три объединяются в одну группу в отчёте. Из группы остаётся английская статья (язык определяется по телу статьи, не по заголовку — заголовки уже переведены на русский скриптом `2_new_title_with_deepseek.py`). Если все статьи на одном языке — остаётся первая по алфавиту.
+3. **Транзитивная группировка** — если A=B и B=C, все три объединяются в одну группу в отчёте. Из группы остаётся английская статья; язык определяется по телу статьи. Если все статьи на одном языке — остаётся первая по алфавиту.
 
 ### Использование
 
@@ -156,7 +158,7 @@ python3 1.5_find_duplicates.py --action move
 | `--title-threshold` | `0.52` | Нижний порог сходства по заголовку для LLM-проверки |
 | `--confirm-threshold` | `0.85` | Выше этого — дубликат без LLM |
 | `--action` | `report` | `report` — только отчёт, `move` — переместить дубликаты |
-| `--concurrent` | `5` | Параллельных запросов к DeepSeek |
+| `--concurrent` | `20` | Параллельных запросов к DeepSeek |
 
 ### Результат
 
@@ -239,7 +241,7 @@ python3 1.6_find_notion_duplicates.py
 
 ---
 
-## 3. Переработка заголовков — `process_with_deepseek.py`
+## 3. Переработка заголовков — `2_new_title_with_deepseek.py`
 
 Отправляет текст каждой статьи из `articles_markdown/` в DeepSeek API и заменяет H1-заголовок (`# ...`) на ответ модели.
 
@@ -267,7 +269,7 @@ python3 2_new_title_with_deepseek.py
 
 ---
 
-## 4. Сбор тегов — `collect_tags.py`
+## 4. Сбор тегов — `3_collect_tags.py`
 
 Выполняет две задачи:
 1. Собирает теги из Multi-Select поля Notion Database → сохраняет в `tags.txt`
@@ -340,13 +342,13 @@ python3 3_collect_tags.py
 
 ---
 
-## 5. Импорт в Notion — `import_to_notion.py`
+## 5. Импорт в Notion — `4_import_to_notion.py`
 
 Импортирует статьи из `articles_markdown/` в Notion Database.
 
 ### Настройка Notion API
 
-Те же шаги, что и для `collect_tags.py` (см. раздел выше).
+Те же шаги, что и для `3_collect_tags.py` (см. раздел выше).
 
 **Database ID** извлекается из URL:
 ```
@@ -396,7 +398,7 @@ python3 4_import_to_notion.py
 
 ---
 
-## 6. Создание дайджеста — `create_digest.py`
+## 6. Создание дайджеста — `5_create_digest.py`
 
 Финальный этап. Создаёт страницу-дайджест в Notion Database "Личный блог", собирает новости из Database "Обзор рынка технологии машинного обучения" за указанный период и заполняет страницу по шаблону.
 
@@ -423,4 +425,4 @@ python3 5_create_digest.py
 
 ### Файл шаблона
 
-Любой `.md` файл, определяющий структуру страницы дайджеста. По умолчанию используется `my_digest_template.md` (в `.gitignore`). Шаблон содержит секции, которые будут созданы на странице Notion.
+Markdown-файл, определяющий структуру страницы дайджеста. Скрипт предлагает выбрать `.md` файл из корня проекта или ввести путь вручную. Шаблон содержит секции, которые будут созданы на странице Notion.

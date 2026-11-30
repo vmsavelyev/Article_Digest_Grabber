@@ -2,7 +2,12 @@
 
 ## v2.2 — Обновление модели DeepSeek Flash
 
-Скрипты проверки дубликатов и обработки заголовков используют актуальное имя API-модели `deepseek-flash` (V4.1-Flash-1017 на момент обновления). Прежнее имя `deepseek-v4-flash` уже перенаправлялось DeepSeek на ту же модель.
+В `1.5_find_duplicates.py`, `1.6_find_notion_duplicates.py` и `2_new_title_with_deepseek.py` имя модели изменено с `deepseek-v4-flash` на `deepseek-flash`.
+
+## v2.1 — Настройка запросов при поиске дубликатов
+
+- В запросах к DeepSeek в скриптах `1.5_find_duplicates.py` и `1.6_find_notion_duplicates.py` явно задан параметр `thinking: disabled`.
+- В `1.5_find_duplicates.py` значение `DEFAULT_MAX_CONCURRENT` увеличено с 5 до 20 параллельных запросов. Его можно изменить параметром `--concurrent`.
 
 ## v2.0 — Улучшение детекции дубликатов + единое поле «Дата публикации»
 
