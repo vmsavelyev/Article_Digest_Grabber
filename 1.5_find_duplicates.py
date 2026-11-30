@@ -55,7 +55,7 @@ DUPLICATES_DIR = os.path.join(SCRIPT_DIR, "articles_duplicates")
 REPORT_FILE = os.path.join(SCRIPT_DIR, "duplicates_report.txt")
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-CHAT_MODEL = "deepseek-v4-flash"
+CHAT_MODEL = "deepseek-flash"
 
 LABSE_MODEL = "sentence-transformers/LaBSE"
 
